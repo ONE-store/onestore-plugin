@@ -1,2 +1,2 @@
 # onestore-plugin
-원스토어 SKILL과 원콘솔 MCP를 주요 LLM 마켓에 제공
+ONEstore Skills and ONEconsole MCP server for AI agents — manage apps and in-app products from Claude, ChatGPT, Gemini, and more
