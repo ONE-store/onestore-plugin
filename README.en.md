@@ -146,7 +146,6 @@ See [CHANGELOG.md](./CHANGELOG.md) for what changed in each version.
 ## Contact
 
 - Questions: devhelper@onestore.net
-- Please don't report security issues in public issues. See [SECURITY.md](./SECURITY.md).
 
 ## License
 

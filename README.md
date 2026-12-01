@@ -146,7 +146,6 @@ ONEconsole에 로그인돼 있으면 AI가 내 계정과 등록된 상품을 먼
 ## 문의
 
 - 사용 문의: devhelper@onestore.net
-- 보안 문제는 공개 이슈로 올리지 말고 [SECURITY.md](./SECURITY.md)의 방법으로 알려 주세요.
 
 ## 라이선스
 
