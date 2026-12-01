@@ -1,0 +1,16 @@
+{
+  "name": "onestore",
+  "description": "원스토어 공식 플러그인 마켓",
+  "owner": {
+    "name": "ONE store",
+    "email": "devhelper@onestore.net"
+  },
+  "plugins": [
+    {
+      "name": "onestore",
+      "displayName": "ONE store",
+      "source": "./",
+      "description": "원스토어 출시를 AI로 진행합니다. 출시 안내, 인앱결제·웹게임 SDK 연동, 출시 전 점검을 돕습니다."
+    }
+  ]
+}

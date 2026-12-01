@@ -1,0 +1,57 @@
+namespace __NAMESPACE__
+{
+    using global::System;
+
+    /// <summary>
+    /// 원스토어 라이선스 공개키를 제공합니다.
+    ///
+    /// 공개키를 소스에 평문 문자열로 두지 마세요.
+    /// 공개 문서의 「결제 테스트 및 보안」이 "공개 키라 할지라도 앱 코드 안에 일반 문자열로 넣는 것은 안전한 방법이 아닙니다"라고 명시합니다.
+    /// 평문 문자열은 빌드 결과물에서 그대로 추출되어 바꿔치기 대상이 됩니다.
+    ///
+    /// 어디에 두는 것이 나은가(위가 안전)
+    /// 1. 개발사 서버가 내려준다: 앱에 키가 없는 것이 가장 안전하고, 공개 문서의 권고이기도 합니다.
+    /// 2. XOR 로 감싸 소스에 둔다: 이 파일의 기본 구현입니다. 평문 문자열이 빌드 결과물에 남지 않습니다.
+    ///
+    /// 어느 방법도 앱 안의 검증을 안전하게 만들지는 못합니다.
+    /// 서버가 상품을 지급하는 구조라면 서버의 영수증 검증이 실제 방어선이고, 키 은닉은 보조 수단입니다.
+    ///
+    /// 채우는 방법
+    /// Encoded 와 Mask 는 평문 키를 XOR 로 인코딩한 값입니다.
+    /// 이 파일을 배치하는 쪽에게: 키를 이미 받았으면 그 자리에서 계산해 채우고 미루지 않습니다.
+    ///   1. 마스크로 쓸 바이트 배열을 정합니다. 키와 길이가 달라도 반복 적용됩니다.
+    ///      서로 다른 값으로 16바이트 이상을 씁니다. 한 바이트만 쓰거나 전부 같은 값이면 단순 치환이라 문자열 추출 도구가 그대로 되돌립니다.
+    ///   2. 키의 각 바이트를 마스크와 XOR 한 값을 Encoded 에, 쓴 마스크를 Mask 에 적습니다.
+    ///   3. 되돌려 대조합니다: Encoded 를 같은 마스크로 XOR 한 결과가 받은 키와 문자 단위로 같은지 확인하고, 대조했다고 말합니다.
+    /// 비워 둔 채 넘기면 컴파일은 통과하고 결제만 시작되지 않습니다.
+    /// 값이 틀려도 마찬가지라 3번을 건너뛰지 않습니다.
+    /// 평문 키를 이 파일 어디에도 적지 않습니다(주석도 포함입니다).
+    /// </summary>
+    internal static class OneStoreLicenseKey
+    {
+        /// <summary>
+        /// XOR 로 인코딩된 공개키입니다.
+        /// TODO: 개발자센터 → 공통정보 → 라이선스 관리에서 확인한 키를 인코딩해 채우세요.
+        /// 비어 있으면 Get() 이 예외를 던집니다(채우지 않은 것을 배포 전에 알아채기 위해서입니다).
+        /// </summary>
+        private static readonly byte[] Encoded = { };
+
+        /// <summary>XOR 마스크입니다. TODO: Encoded 와 함께 정하는 값이라 한쪽만 바꾸면 키가 깨집니다.</summary>
+        private static readonly byte[] Mask = { };
+
+        /// <summary>복호한 공개키를 돌려줍니다. SDK 에 넘기기 직전에만 부르세요.</summary>
+        public static string Get()
+        {
+            if (Encoded.Length == 0 || Mask.Length == 0)
+            {
+                throw new InvalidOperationException("원스토어 공개키가 설정되지 않았습니다. OneStoreLicenseKey 의 TODO 를 채우세요.");
+            }
+            var decoded = new char[Encoded.Length];
+            for (int i = 0; i < Encoded.Length; i++)
+            {
+                decoded[i] = (char)(Encoded[i] ^ Mask[i % Mask.Length]);
+            }
+            return new string(decoded);
+        }
+    }
+}

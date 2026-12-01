@@ -1,0 +1,21 @@
+=========================================================================
+  ONE store Plugin
+  Copyright (c) 2026 ONE store Corp.
+=========================================================================
+
+This product includes an Agent Plugin for launching games and apps on
+ONE store, developed by ONE store Corp.
+
+This repository is licensed under the ONE store H5 Game SDK License
+Agreement. See the LICENSE file for the full terms.
+
+The following skills are included from other ONE store repositories and
+are licensed under the LICENSE file in each skill folder:
+
+  skills/onestore-iap, skills/onestore-iap-migrate, skills/onestore-iap-unity
+    Source: https://github.com/ONE-store/onestore_iap_skills
+    License: OneStore IAP SDK License Agreement
+
+  skills/onestore-web-sdk
+    Source: https://github.com/ONE-store/onestore_web_sdk_skills
+    License: ONE store H5 Game SDK License Agreement

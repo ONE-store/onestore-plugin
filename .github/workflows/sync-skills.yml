@@ -1,0 +1,33 @@
+# 원본 SKILL 저장소 2곳의 변경을 매일 확인해, 바뀐 것이 있으면 확인 요청(PR)을 올린다.
+# onestore-launch 스킬은 이 저장소에서 직접 관리하므로 동기화 대상이 아니다.
+name: SKILL 동기화
+on:
+  schedule:
+    - cron: '0 15 * * *'   # 매일 한국시간 00시
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 원본 SKILL 가져오기
+        run: |
+          git clone --depth 1 https://github.com/ONE-store/onestore_iap_skills /tmp/iap
+          git clone --depth 1 https://github.com/ONE-store/onestore_web_sdk_skills /tmp/web
+          for d in /tmp/iap/skills/*/ /tmp/web/skills/*/; do
+            rsync -a --delete "$d" "skills/$(basename "$d")/"
+          done
+          # 스킬 폴더마다 원본 저장소의 LICENSE를 둔다 (rsync --delete가 지우므로 다시 복사)
+          for d in /tmp/iap/skills/*/; do cp /tmp/iap/LICENSE "skills/$(basename "$d")/LICENSE"; done
+          for d in /tmp/web/skills/*/; do cp /tmp/web/LICENSE "skills/$(basename "$d")/LICENSE"; done
+          echo "iap@$(git -C /tmp/iap rev-parse --short HEAD) web@$(git -C /tmp/web rev-parse --short HEAD)" > skills/.synced-from
+      - name: 바뀐 것이 있으면 PR 올리기
+        uses: peter-evans/create-pull-request@v6
+        with:
+          title: "SKILL 동기화"
+          branch: sync/skills
+          commit-message: "원본 저장소 SKILL 동기화"
+          body: "원본 SKILL 저장소의 변경을 반영합니다. 확인 후 머지하고 .claude-plugin/plugin.json과 plugin.json의 version을 올린 뒤 scripts/check.sh로 점검해 주세요."

@@ -1,0 +1,722 @@
+namespace __NAMESPACE__
+{
+    // 네임스페이스 안의 using 은 바깥 이름부터 찾으므로 global:: 로 플러그인과 엔진을 정확히 가리킵니다.
+    using global::System;
+    using global::System.Collections.Generic;
+    using global::System.Linq;
+    using global::OneStore.Purchasing;
+    using global::UnityEngine;
+#if UNITY_ANDROID && !UNITY_EDITOR
+    using global::OneStore.Auth;
+#endif
+    // 로그인 모듈(OneStore.Auth)에도 ResponseCode 가 있어서, 결제 응답 코드는 별칭으로만 씁니다.
+    // 기기용 빌드에서만 겹치므로 에디터 컴파일로는 드러나지 않습니다.
+    using PurchaseResponse = global::OneStore.Purchasing.ResponseCode;
+
+    /// <summary>
+    /// 원스토어 인앱결제(IAP) 연동 매니저입니다.
+    /// 공개 Unity 플러그인(github.com/ONE-store/unity_plugins) v1.3.4 의 C# API 를 그대로 쓰고, 플러그인 파일은 고치지 않습니다.
+    ///
+    /// 사용 순서
+    /// 1. 게임이 시작될 때 Start() 를 한 번 부릅니다. 연결·상품 조회·미처리 구매 회수가 시작됩니다.
+    /// 2. LaunchPurchase() 로 결제창을 띄웁니다.
+    /// 3. 결과는 IListener 로 옵니다.
+    /// 4. 게임이 끝날 때 Release() 를 부릅니다.
+    ///
+    /// 앱이 백그라운드에서 돌아오면 이 매니저가 스스로 미처리 구매를 회수합니다(Application.focusChanged).
+    /// 그래서 MonoBehaviour 의 OnApplicationPause 에서 따로 부를 것이 없습니다.
+    ///
+    /// Android 기기에서만 동작합니다.
+    /// 에디터와 다른 플랫폼에서는 모든 호출이 경고 한 줄만 남기고 아무것도 하지 않습니다.
+    /// 공개 API 에는 플러그인이 어디서나 컴파일하는 타입(PurchaseData·ProductDetail·ProductType)만 쓰므로, 게임 코드는 에디터에서도 그대로 컴파일됩니다.
+    ///
+    /// 반드시 채울 것(TODO)
+    /// - OneStoreLicenseKey: 발급받은 라이선스 키를 인코딩해 채웁니다. 평문 문자열로 두지 않습니다.
+    /// - ProductIds: 개발자센터에 등록한 실제 상품 ID 입니다.
+    /// - ConsumableProductIds: 관리형 상품 중 소비성인 것입니다. 잘못 고르면 오류 없이 조용히 깨집니다.
+    /// - IListener.OnPurchaseCompleted 구현: 상품을 지급하는 자리입니다. 중복 지급 방지를 함께 넣습니다.
+    ///
+    /// 문서: https://onestore-dev.gitbook.io/dev/tools/billing/v21/unity
+    /// </summary>
+    public sealed class OneStorePurchaseManager
+    {
+        /// <summary>결제 진행 결과를 게임에 알립니다. 모든 콜백은 메인 스레드에서 불립니다.</summary>
+        public interface IListener
+        {
+            /// <summary>상품 정보 조회가 끝났습니다. 가격은 ProductDetail.price 와 priceCurrencyCode 로 표시합니다.</summary>
+            void OnProductsLoaded(List<ProductDetail> products);
+
+            /// <summary>
+            /// 구매가 끝나고 소비 또는 승인까지 마쳤습니다. 여기서 상품을 지급합니다.
+            /// 구매 서명은 Start() 에 넘긴 공개키로 SDK 가 이미 검증했습니다.
+            /// TODO: 서버가 계정에 상품을 지급하는 구조라면 지급 전에 구매 데이터를 앱 서버로 보내 서버 대 서버로 검증하세요.
+            /// 다만 소비·승인은 서버 응답을 기다리며 미루지 않습니다(3일 안에 하지 않으면 자동 환불됩니다).
+            /// 이미 승인된 구매는 회수가 돌 때마다 다시 들어옵니다.
+            /// 지급이 누적되는 상품이면 PurchaseToken 으로 이미 지급했는지 확인하고 나서 지급하세요.
+            /// </summary>
+            void OnPurchaseCompleted(PurchaseData purchase);
+
+            /// <summary>사용자가 결제를 취소했습니다. 오류 안내를 띄우지 않는 것이 자연스럽습니다.</summary>
+            void OnPurchaseCanceled();
+
+            /// <summary>
+            /// 그 밖의 오류입니다. 결제 흐름에서 온 값은 ResponseCode 로 해석합니다.
+            /// 예외가 하나 있습니다: LaunchLoginFlow() 가 실패하면 로그인 결과 코드가 그대로 옵니다.
+            /// 로그인 코드는 결제 응답 코드와 체계가 달라 같은 표로 해석하면 엉뚱한 뜻이 됩니다.
+            /// </summary>
+            void OnError(int responseCode, string message);
+
+            /// <summary>원스토어 로그인이 필요합니다. LaunchLoginFlow() 를 부르세요.</summary>
+            void OnLoginRequired();
+
+            /// <summary>원스토어 서비스 설치·업데이트가 필요합니다. LaunchUpdateOrInstallFlow() 를 부르세요.</summary>
+            void OnUpdateRequired();
+
+            /// <summary>
+            /// 소비·승인이 필요한 구매가 있습니다.
+            /// autoProcessPurchases 가 false 일 때만 불립니다(테스트 화면 전용).
+            /// 운영 코드에서는 빈 메서드로 둡니다.
+            /// </summary>
+            void OnPurchasesNeedProcessing(List<PurchaseData> purchases);
+        }
+
+        /// <summary>
+        /// 로그 머리말입니다.
+        /// 결제 관련 파일이 모두 같은 머리말을 써서, logcat 한 줄 필터로 흐름 전체가 보입니다: adb logcat -s Unity | grep OneStoreIAP
+        /// </summary>
+        private const string Tag = "[OneStoreIAP] ";
+
+        /// <summary>개발자센터에 등록한 상품 ID 입니다. TODO: 실제 상품 ID 로 바꾸세요.</summary>
+        private static readonly string[] ProductIds = { "YOUR_PRODUCT_ID" };
+
+        /// <summary>
+        /// 관리형 상품(INAPP) 중 소비성 상품의 ID 입니다.
+        /// 여기에 넣으면 구매 뒤 소비(consume)해서 코인처럼 다시 살 수 있게 됩니다.
+        /// 넣지 않으면 승인(acknowledge)만 해서 광고 제거처럼 계속 보유하는 상품이 됩니다.
+        /// TODO: 어떤 상품이 소비성인지 채우세요. 영구성 상품을 소비하면 사용자가 다시 살 수 있게 되어 조용히 깨집니다.
+        /// </summary>
+        private static readonly HashSet<string> ConsumableProductIds = new HashSet<string>();
+
+        /// <summary>
+        /// 미처리 구매를 회수할 때 조회하는 상품 유형입니다.
+        /// 월정액(AUTO)은 신규 생성이 중단됐지만 예전 상품을 아직 파는 게임에 남아 있어 함께 조회합니다(없으면 빈 목록이 옵니다).
+        /// </summary>
+        private static readonly ProductType[] RecoveryTypes = { ProductType.INAPP, ProductType.SUBS, ProductType.AUTO };
+
+        /// <summary>응답이 오지 않는 조회를 실패로 보고 다음으로 넘어가기까지의 시간(초)입니다. 서비스 연결이 끊긴 응답(1007)은 플러그인이 콜백을 부르지 않기 때문입니다.</summary>
+        private const float QueryTimeoutSeconds = 20f;
+
+        /// <summary>결제창에서 돌아온 뒤 결과를 기다리는 시간(초)입니다. 넘으면 결과를 잃은 것으로 보고 회수 조회로 확인합니다.</summary>
+        private const float PurchaseResultGraceSeconds = 10f;
+
+        private readonly IListener _listener;
+        private readonly bool _autoProcessPurchases;
+        private readonly Dictionary<string, ProductType> _typeById = new Dictionary<string, ProductType>();
+        private readonly Queue<Request> _queue = new Queue<Request>();
+
+        private Request _current;
+        private bool _started;
+        private bool _blocked;
+        private float _lastRecoveryAt = -999f;
+
+        /// <param name="listener">결과를 받을 객체입니다.</param>
+        /// <param name="autoProcessPurchases">
+        /// 구매가 끝나면 소비·승인을 자동으로 할지입니다.
+        /// 운영 코드에서는 true(기본값)로 둡니다. 3일 안에 소비·승인하지 않으면 자동 환불됩니다.
+        /// false 는 테스트 화면에서 소비·승인을 직접 눌러 확인할 때만 씁니다.
+        /// </param>
+        public OneStorePurchaseManager(IListener listener, bool autoProcessPurchases = true)
+        {
+            _listener = listener ?? throw new ArgumentNullException(nameof(listener));
+            _autoProcessPurchases = autoProcessPurchases;
+        }
+
+        /// <summary>이 기기에서 원스토어 결제를 쓸 수 있는지입니다. 에디터와 Android 가 아닌 플랫폼에서는 false 입니다.</summary>
+        public bool IsSupported
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>요청 하나입니다. 구매 내역 조회와 구매는 한 번에 하나씩만 보냅니다(이유는 Pump 의 주석).</summary>
+        private sealed class Request
+        {
+            public ProductType Type;
+            public Action<List<PurchaseData>> OnQueryResult;
+            public bool ProcessQueryResult;
+            public PurchaseFlowParams PurchaseParams;
+            public bool IsSubscriptionUpdate;
+            public float StartedAt;
+            public float ResumedAt = -1f;
+            public bool IsPurchase => PurchaseParams != null;
+        }
+
+        private static void Log(string message)
+        {
+            // 진행 로그는 에디터와 Development Build 에서만 남깁니다.
+            // 구매 토큰·서명·영수증 원문은 넣지 않습니다. 상품 ID·상태·응답 코드만으로 어디서 멈췄는지 가려집니다.
+            if (Debug.isDebugBuild) Debug.Log(Tag + message);
+        }
+
+        private static void Warn(string message)
+        {
+            // 경고는 릴리즈 빌드에도 남습니다. 구매 데이터를 넘기지 않습니다.
+            Debug.LogWarning(Tag + message);
+        }
+
+        // ---------------------------------------------------------------- 공개 API
+
+        /// <summary>서비스에 연결하고 상품 정보를 조회한 뒤 미처리 구매를 회수합니다. 게임 시작 시 한 번 부르세요.</summary>
+        public void Start()
+        {
+            if (!IsSupported)
+            {
+                Warn("원스토어 결제는 Android 기기에서만 동작합니다. 에디터에서는 아무것도 하지 않습니다.");
+                return;
+            }
+            if (_started) return;
+            _started = true;
+            Log("start: autoProcessPurchases=" + _autoProcessPurchases + " products=" + ProductIds.Length);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _callback = new Callback(this);
+            _client = new PurchaseClientImpl(OneStoreLicenseKey.Get());
+            _client.Initialize(_callback);
+#endif
+            Application.focusChanged += OnFocusChanged;
+            QueryProductDetails();
+            if (_autoProcessPurchases) RecoverPendingPurchases();
+        }
+
+        /// <summary>연결을 끊습니다. 게임 종료 시 부르세요. 이후에 도착한 콜백은 무시합니다.</summary>
+        public void Release()
+        {
+            if (!_started) return;
+            Log("release");
+            Application.focusChanged -= OnFocusChanged;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _client?.EndConnection();
+            _client = null;
+            _callback = null;
+#endif
+            _queue.Clear();
+            _current = null;
+            _started = false;
+        }
+
+        /// <summary>등록된 상품 정보를 다시 조회합니다.</summary>
+        public void QueryProductDetails()
+        {
+            if (!Ready("QueryProductDetails")) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _client.QueryProductDetails(ProductIds.ToList().AsReadOnly(), ProductType.ALL);
+#endif
+        }
+
+        /// <summary>
+        /// 결제창을 띄웁니다. 결과는 IListener 로 옵니다.
+        /// </summary>
+        /// <param name="productType">ProductType.INAPP 또는 ProductType.SUBS 입니다. ProductDetail.type 을 ProductType.Get() 으로 바꿔 넘기면 됩니다.</param>
+        /// <param name="quantity">관리형 상품을 한 번에 여러 개 살 때만 씁니다.</param>
+        /// <param name="developerPayload">
+        /// 이 구매에 붙일 식별자입니다(최대 200바이트). 구매 복원 때 "지금 로그인한 계정이 산 것"만 골라내야 하는 게임이 씁니다.
+        /// 평문 사용자 식별자를 넣지 말고, 해시처럼 되돌릴 수 없는 값을 쓰세요.
+        /// </param>
+        public void LaunchPurchase(string productId, ProductType productType, int quantity = 1, string developerPayload = null)
+        {
+            if (!Ready("LaunchPurchase")) return;
+            var builder = new PurchaseFlowParams.Builder()
+                .SetProductId(productId)
+                .SetProductType(productType)
+                .SetQuantity(quantity);
+            if (developerPayload != null) builder.SetDeveloperPayload(developerPayload);
+            Enqueue(new Request { Type = productType, PurchaseParams = builder.Build() });
+        }
+
+        /// <summary>
+        /// 구독 등급을 바꿉니다. 결과는 구매와 같이 IListener 로 옵니다.
+        /// </summary>
+        /// <param name="oldPurchase">지금 쓰고 있는 구독의 구매 데이터입니다. QueryPurchases(ProductType.SUBS, …) 로 얻습니다.</param>
+        /// <param name="mode">남은 기간 정산 방식입니다. 숫자를 직접 넣지 말고 OneStoreProrationMode 값을 쓰세요.</param>
+        public void LaunchSubscriptionUpdate(string productId, PurchaseData oldPurchase, OneStoreProrationMode mode, string developerPayload = null)
+        {
+            if (!Ready("LaunchSubscriptionUpdate")) return;
+            if (oldPurchase == null)
+            {
+                Warn("LaunchSubscriptionUpdate: 기존 구독 구매 데이터가 없습니다.");
+                return;
+            }
+            var builder = new PurchaseFlowParams.Builder()
+                .SetProductId(productId)
+                .SetProductType(ProductType.SUBS)
+                .SetOldPurchaseToken(oldPurchase.PurchaseToken)
+                .SetProrationMode(mode);
+            if (developerPayload != null) builder.SetDeveloperPayload(developerPayload);
+            Enqueue(new Request { Type = ProductType.SUBS, PurchaseParams = builder.Build(), IsSubscriptionUpdate = true });
+        }
+
+        /// <summary>
+        /// 구매 내역을 조회만 합니다. 소비·승인은 하지 않습니다.
+        /// 구독 보유 여부를 판정할 때 씁니다: 성공한 SUBS 조회 목록에 없는 구독은 보유 중이 아닙니다.
+        /// </summary>
+        /// <param name="productType">ProductType.INAPP · SUBS · AUTO 중 하나입니다. ALL 은 상품 정보 조회 전용이라 쓸 수 없습니다.</param>
+        /// <param name="onResult">
+        /// 조회가 성공하면 목록(비어 있을 수 있음), 실패하면 null 이 옵니다.
+        /// null 을 "보유한 것이 없다"로 해석하지 마세요. 실패한 조회로 구독을 끊으면 정상 사용자의 혜택이 사라집니다.
+        /// </param>
+        public void QueryPurchases(ProductType productType, Action<List<PurchaseData>> onResult)
+        {
+            if (!Ready("QueryPurchases"))
+            {
+                onResult?.Invoke(null);
+                return;
+            }
+            Enqueue(new Request { Type = productType, OnQueryResult = onResult });
+        }
+
+        /// <summary>
+        /// 소비·승인을 못 한 구매를 조회해 마무리합니다.
+        /// Start() 와 앱 복귀 때 자동으로 불리므로 보통 직접 부를 일이 없습니다.
+        /// 구매 후 3일 안에 소비·승인하지 않으면 자동 환불되고, 소비성 상품을 소비하지 않으면 재구매가 막힙니다.
+        /// </summary>
+        public void RecoverPendingPurchases()
+        {
+            if (!Ready("RecoverPendingPurchases")) return;
+            if (!_autoProcessPurchases)
+            {
+                Log("recover: skipped (autoProcessPurchases=false)");
+                return;
+            }
+            // 같은 회수가 이미 줄에 있으면 또 넣지 않습니다. 알림창을 내렸다 올리는 것처럼 포커스가 자주 바뀌어도 조회가 쌓이지 않게 합니다.
+            if (_queue.Any(r => r.ProcessQueryResult) || (_current != null && _current.ProcessQueryResult)) return;
+            _lastRecoveryAt = Time.realtimeSinceStartup;
+            Log("recover: querying pending purchases");
+            foreach (var type in RecoveryTypes)
+            {
+                Enqueue(new Request { Type = type, ProcessQueryResult = true });
+            }
+        }
+
+        /// <summary>구매를 소비합니다. 운영 코드에서는 자동 처리가 부르므로 테스트 화면에서만 직접 부릅니다.</summary>
+        public void Consume(PurchaseData purchase)
+        {
+            if (!Ready("Consume") || purchase == null) return;
+            Log("consume: " + purchase.ProductId);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _client.ConsumePurchase(purchase);
+#endif
+        }
+
+        /// <summary>구매를 승인합니다. 운영 코드에서는 자동 처리가 부르므로 테스트 화면에서만 직접 부릅니다.</summary>
+        public void Acknowledge(PurchaseData purchase, ProductType productType)
+        {
+            if (!Ready("Acknowledge") || purchase == null) return;
+            Log("acknowledge: " + purchase.ProductId + " type=" + productType);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _client.AcknowledgePurchase(purchase, productType);
+#endif
+        }
+
+        /// <summary>원스토어 로그인 화면을 띄웁니다. IListener.OnLoginRequired 를 받았을 때 부르세요.</summary>
+        public void LaunchLoginFlow()
+        {
+            if (!Ready("LaunchLoginFlow", allowBlocked: true)) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            new OneStoreAuthClientImpl().LaunchSignInFlow(result =>
+            {
+                if (!_started) return;
+                if (result.IsSuccessful())
+                {
+                    Log("sign-in succeeded");
+                    Unblock();
+                }
+                else
+                {
+                    Warn("sign-in failed code=" + result.Code + " message=" + result.Message);
+                    _listener.OnError(result.Code, result.Message);
+                }
+            });
+#endif
+        }
+
+        /// <summary>원스토어 서비스 설치·업데이트 화면을 띄웁니다. IListener.OnUpdateRequired 를 받았을 때 부르세요.</summary>
+        public void LaunchUpdateOrInstallFlow()
+        {
+            if (!Ready("LaunchUpdateOrInstallFlow", allowBlocked: true)) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _client.LaunchUpdateOrInstallFlow(result =>
+            {
+                if (!_started) return;
+                if (result.IsSuccessful())
+                {
+                    Log("update or install succeeded");
+                    Unblock();
+                }
+                else
+                {
+                    Warn("update or install failed code=" + result.Code + " message=" + result.Message);
+                    _listener.OnError(result.Code, result.Message);
+                }
+            });
+#endif
+        }
+
+        /// <summary>
+        /// 원스토어의 구독 관리 화면을 띄웁니다. 해지·재개는 사용자가 그 화면에서 합니다.
+        /// 결과 콜백이 없으므로, 돌아온 뒤 QueryPurchases(ProductType.SUBS, …) 로 다시 확인하세요.
+        /// </summary>
+        /// <param name="purchase">특정 구독을 열려면 그 구매 데이터를, 구독 목록을 열려면 null 을 넘깁니다.</param>
+        public void LaunchManageSubscription(PurchaseData purchase = null)
+        {
+            if (!Ready("LaunchManageSubscription", allowBlocked: true)) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _client.LaunchManageSubscription(purchase);
+#endif
+        }
+
+        // ---------------------------------------------------------------- 요청 줄
+
+        private bool Ready(string caller, bool allowBlocked = false)
+        {
+            if (!IsSupported)
+            {
+                Warn(caller + ": 원스토어 결제는 Android 기기에서만 동작합니다.");
+                return false;
+            }
+            if (!_started)
+            {
+                // Start() 전에 부르면 오류 없이 아무 일도 일어나지 않으므로, 이 경고가 없으면 원인을 찾을 수 없습니다.
+                Warn(caller + ": Start() 를 먼저 부르세요.");
+                return false;
+            }
+            return true;
+        }
+
+        private void Enqueue(Request request)
+        {
+            _queue.Enqueue(request);
+            Pump();
+        }
+
+        /// <summary>
+        /// 줄의 다음 요청을 보냅니다.
+        /// 플러그인은 구매 내역 조회 결과와 새 구매 결과를 같은 OnPurchaseSucceeded 로 보내고 상품 유형을 붙이지 않습니다.
+        /// 또 조회가 끝나면 구매 진행 표시를 지우고, 같은 유형의 조회가 진행 중이면 새 조회를 콜백 없이 버립니다.
+        /// 그래서 조회와 구매를 한 번에 하나씩만 보내, 도착한 결과가 어느 요청의 것인지 가립니다.
+        /// 조회는 결과가 비어 있어도 빈 목록으로 오므로, 성공한 SUBS 조회에 없는 구독은 보유 중이 아니라고 판정할 수 있습니다.
+        /// </summary>
+        private void Pump()
+        {
+            ExpireStaleRequest();
+            if (_current != null || _blocked || !_started || _queue.Count == 0) return;
+            _current = _queue.Dequeue();
+            _current.StartedAt = Time.realtimeSinceStartup;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (_current.IsPurchase)
+            {
+                Log((_current.IsSubscriptionUpdate ? "launchSubscriptionUpdate: " : "launchPurchase: ") + _current.PurchaseParams.ProductId + " type=" + _current.Type + " quantity=" + _current.PurchaseParams.Quantity);
+                if (_current.IsSubscriptionUpdate) _client.UpdateSubscription(_current.PurchaseParams);
+                else _client.Purchase(_current.PurchaseParams);
+            }
+            else
+            {
+                Log("queryPurchases: " + _current.Type);
+                _client.QueryPurchases(_current.Type);
+            }
+#endif
+        }
+
+        /// <summary>
+        /// 결과가 끝내 오지 않은 요청을 정리합니다.
+        /// 서비스 연결이 끊긴 응답처럼 플러그인이 콜백을 부르지 않는 경로가 있어서, 정리하지 않으면 줄이 영원히 멈춥니다.
+        /// 구매는 결제창에 머무는 시간이 정해져 있지 않으므로, 앱으로 돌아온 뒤 일정 시간이 지나도 결과가 없을 때만 정리하고 회수 조회로 확인합니다.
+        /// </summary>
+        private void ExpireStaleRequest()
+        {
+            if (_current == null) return;
+            float now = Time.realtimeSinceStartup;
+            if (_current.IsPurchase)
+            {
+                if (_current.ResumedAt < 0f || now - _current.ResumedAt < PurchaseResultGraceSeconds) return;
+                Warn("purchase result not received: " + _current.PurchaseParams.ProductId + ", checking with recovery query");
+                _current = null;
+                RecoverPendingPurchases();
+            }
+            else if (now - _current.StartedAt >= QueryTimeoutSeconds)
+            {
+                Warn("query timed out: " + _current.Type);
+                var expired = _current;
+                _current = null;
+                expired.OnQueryResult?.Invoke(null);
+            }
+        }
+
+        private void OnFocusChanged(bool focused)
+        {
+            if (!focused || !_started) return;
+            if (_current != null && _current.IsPurchase)
+            {
+                // 결제창에서 돌아오는 길입니다. 결과가 곧 오므로 회수를 돌리지 않고, 돌아온 시각만 남깁니다.
+                if (_current.ResumedAt < 0f) _current.ResumedAt = Time.realtimeSinceStartup;
+                Log("resumed: purchase in progress, waiting for result");
+                return;
+            }
+            if (Time.realtimeSinceStartup - _lastRecoveryAt < 5f) return;
+            Log("resumed: recovering pending purchases");
+            RecoverPendingPurchases();
+            Pump();
+        }
+
+        private void Unblock()
+        {
+            // 로그인 전에 만든 결제 클라이언트는 로그인한 뒤에도 "로그인 필요"를 계속 돌려줍니다(실기 확인).
+            // 그래서 공개 샘플처럼 로그인·설치에 성공한 뒤에 클라이언트를 새로 만듭니다.
+            Reconnect();
+            _blocked = false;
+            QueryProductDetails();
+            // 구매 내역은 계정에 딸려 있어 로그인 전에는 조회되지 않습니다. 로그인 직후에 다시 회수해야 3일 뒤 환불을 막습니다.
+            if (_autoProcessPurchases) RecoverPendingPurchases();
+            Pump();
+        }
+
+        /// <summary>결제 클라이언트를 닫고 새로 만듭니다. 이전 연결에서 늦게 도착한 콜백은 무시됩니다(Callback.Live).</summary>
+        private void Reconnect()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Log("reconnect");
+            _client?.EndConnection();
+            _callback = new Callback(this);
+            _client = new PurchaseClientImpl(OneStoreLicenseKey.Get());
+            _client.Initialize(_callback);
+#endif
+        }
+
+        /// <summary>진행 중인 요청을 실패로 끝냅니다. 조회는 null 을, 구매는 아무 결과도 넘기지 않습니다(실패 안내는 호출한 쪽이 따로 합니다).</summary>
+        private void FailCurrent()
+        {
+            var failed = _current;
+            _current = null;
+            if (failed != null && !failed.IsPurchase) failed.OnQueryResult?.Invoke(null);
+        }
+
+        // ---------------------------------------------------------------- 결과 처리
+
+        private void HandleProductDetails(List<ProductDetail> products)
+        {
+            foreach (var detail in products) _typeById[detail.productId] = ProductType.Get(detail.type);
+            if (products.Count == 0)
+            {
+                // 흔한 실패이고 오류 코드가 없습니다: 개발자센터에 상품이 없거나, 상품 ID 가 다르거나, 판매 중이 아닙니다.
+                Warn("no products for " + string.Join(", ", ProductIds) + ": check product ids and registration");
+            }
+            else
+            {
+                Log("products loaded: " + string.Join(", ", products.Select(p => p.productId + "(" + p.type + ")")));
+            }
+            _listener.OnProductsLoaded(products);
+        }
+
+        private void HandlePurchasesArrived(List<PurchaseData> purchases)
+        {
+            var request = _current;
+            _current = null;
+
+            if (request != null && !request.IsPurchase)
+            {
+                Log("queryPurchases[" + request.Type + "]: " + purchases.Count);
+                request.OnQueryResult?.Invoke(purchases);
+                if (request.ProcessQueryResult && _autoProcessPurchases)
+                {
+                    foreach (var purchase in purchases) HandlePurchase(purchase, request.Type);
+                }
+            }
+            else
+            {
+                // 구매 결과입니다. 요청이 정리된 뒤 늦게 도착한 결과도 여기로 와서 빠짐없이 후처리합니다.
+                Log("purchase result: " + string.Join(", ", purchases.Select(p => p.ProductId)));
+                if (!_autoProcessPurchases)
+                {
+                    if (purchases.Count > 0) _listener.OnPurchasesNeedProcessing(purchases);
+                }
+                else
+                {
+                    foreach (var purchase in purchases)
+                    {
+                        HandlePurchase(purchase, request != null ? request.Type : null);
+                    }
+                }
+            }
+            Pump();
+        }
+
+        /// <summary>
+        /// 구매 후처리입니다. 구매 후 3일 안에 소비 또는 승인하지 않으면 자동 환불됩니다.
+        /// 어느 쪽을 부를지는 상품 유형이 아니라 상품의 역할로 갈립니다.
+        /// - 관리형(INAPP)이면서 소비성(ConsumableProductIds) → 소비. 재구매가 열립니다.
+        /// - 관리형이지만 영구성 → 승인만. 소비하면 다시 살 수 있게 되어 깨집니다.
+        /// - 구독(SUBS)·월정액(AUTO) → 승인. 구독은 최초 결제에만 필요합니다.
+        /// </summary>
+        private void HandlePurchase(PurchaseData purchase, ProductType knownType)
+        {
+            if (purchase.PurchaseState != (int)PurchaseState.PURCHASED)
+            {
+                // 취소·환불된 구매는 지급하지 않습니다.
+                Log("handlePurchase: " + purchase.ProductId + " skipped (state=" + purchase.PurchaseState + ")");
+                return;
+            }
+            if (Array.IndexOf(ProductIds, purchase.ProductId) < 0)
+            {
+                // 구매 내역 조회는 같은 앱에 등록된 다른 상품까지 돌려줍니다(실기 확인).
+                // 이 게임이 모르는 상품을 승인하면 사용자는 돈을 내고 아무것도 받지 못하므로, 지급 신호도 승인도 하지 않습니다.
+                // 그 상품을 아는 버전이 처리하지 않으면 3일 뒤 환불됩니다. 파는 상품은 전부 ProductIds 에 넣으세요.
+                Warn("handlePurchase: " + purchase.ProductId + " is not in ProductIds, skipped");
+                return;
+            }
+            ProductType type = knownType;
+            if (type == null) _typeById.TryGetValue(purchase.ProductId, out type);
+            bool consumable = ConsumableProductIds.Contains(purchase.ProductId) && (type == null || type == ProductType.INAPP);
+            // 어느 분기로 갔는지가 가장 자주 의심받는 자리입니다. 소비성 지정이 틀리면 오류 없이 승인만 되기 때문입니다.
+            Log("handlePurchase: " + purchase.ProductId + " type=" + (type != null ? type.ToString() : "unknown") + " consumable=" + consumable + " acknowledged=" + purchase.Acknowledged);
+
+            if (consumable)
+            {
+                Consume(purchase);
+            }
+            else if (purchase.Acknowledged)
+            {
+                _listener.OnPurchaseCompleted(purchase);
+            }
+            else
+            {
+                // 유형을 모르면 관리형으로 보고 승인합니다. 아무것도 하지 않으면 3일 뒤 자동 환불되므로, 모르는 상품이라도 승인이 낫습니다.
+                if (type == null) Warn("unknown product type, acknowledging as inapp: " + purchase.ProductId);
+                Acknowledge(purchase, type ?? ProductType.INAPP);
+            }
+        }
+
+        private void HandleFailure(IapResult result)
+        {
+            var request = _current;
+            if (request != null && request.IsPurchase)
+            {
+                _current = null;
+                if (result.Code == (int)PurchaseResponse.RESULT_USER_CANCELED)
+                {
+                    Log("purchase canceled");
+                    _listener.OnPurchaseCanceled();
+                }
+                else
+                {
+                    Warn("purchase failed code=" + result.Code + " message=" + result.Message);
+                    _listener.OnError(result.Code, result.Message);
+                    // 이미 보유한 상품이면 소비되지 않은 구매가 남은 것입니다. 회수하면 소비성 상품은 재구매가 열립니다.
+                    if (result.Code == (int)PurchaseResponse.RESULT_ITEM_ALREADY_OWNED && _autoProcessPurchases) RecoverPendingPurchases();
+                }
+            }
+            else
+            {
+                Warn("query failed code=" + result.Code + " message=" + result.Message);
+                FailCurrent();
+                _listener.OnError(result.Code, result.Message);
+            }
+            Pump();
+        }
+
+        private void HandleBlocked(bool needLogin)
+        {
+            // 로그인·업데이트가 필요하면 플러그인은 원래의 실패 콜백 대신 이쪽을 부릅니다.
+            // 진행 중이던 요청은 결과가 오지 않으므로 실패로 끝내고, 해결될 때까지 줄을 멈춥니다.
+            Warn(needLogin ? "login required" : "update or install required");
+            _blocked = true;
+            FailCurrent();
+            if (needLogin) _listener.OnLoginRequired();
+            else _listener.OnUpdateRequired();
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private PurchaseClientImpl _client;
+        private Callback _callback;
+
+        /// <summary>
+        /// 플러그인 콜백을 받아 매니저로 넘깁니다.
+        /// Release() 뒤나 다시 Start() 한 뒤에 도착한 이전 연결의 콜백은 무시합니다.
+        /// </summary>
+        private sealed class Callback : IPurchaseCallback
+        {
+            private readonly OneStorePurchaseManager _owner;
+            public Callback(OneStorePurchaseManager owner) { _owner = owner; }
+            private bool Live => _owner._started && _owner._callback == this;
+
+            public void OnSetupFailed(IapResult result)
+            {
+                if (!Live) return;
+                Warn("setup failed code=" + result.Code + " message=" + result.Message);
+                _owner.FailCurrent();
+                _owner._listener.OnError(result.Code, result.Message);
+                _owner.Pump();
+            }
+
+            public void OnProductDetailsSucceeded(List<ProductDetail> products) { if (Live) _owner.HandleProductDetails(products); }
+
+            public void OnProductDetailsFailed(IapResult result)
+            {
+                if (!Live) return;
+                Warn("product details failed code=" + result.Code + " message=" + result.Message);
+                _owner._listener.OnError(result.Code, result.Message);
+            }
+
+            public void OnPurchaseSucceeded(List<PurchaseData> purchases) { if (Live) _owner.HandlePurchasesArrived(purchases ?? new List<PurchaseData>()); }
+
+            public void OnPurchaseFailed(IapResult result) { if (Live) _owner.HandleFailure(result); }
+
+            public void OnConsumeSucceeded(PurchaseData purchase)
+            {
+                if (!Live || purchase == null) return;
+                Log("consumed: " + purchase.ProductId);
+                _owner._listener.OnPurchaseCompleted(purchase);
+            }
+
+            public void OnConsumeFailed(IapResult result)
+            {
+                if (!Live) return;
+                // 소비되지 않은 구매는 다음 회수(앱 복귀·다음 시작)에서 다시 소비합니다.
+                Warn("consume failed code=" + result.Code + " message=" + result.Message);
+                _owner._listener.OnError(result.Code, result.Message);
+            }
+
+            public void OnAcknowledgeSucceeded(PurchaseData purchase, ProductType type)
+            {
+                if (!Live) return;
+                if (purchase == null)
+                {
+                    // 플러그인이 승인 뒤 재조회에 실패하면 구매 데이터 없이 성공을 알리는 경로가 있습니다.
+                    // 무엇을 승인했는지 알 수 없으므로 지급하지 않고, 회수 조회에서 승인된 구매로 다시 받아 지급합니다.
+                    Warn("acknowledged without purchase data, checking with recovery query");
+                    _owner.RecoverPendingPurchases();
+                    return;
+                }
+                Log("acknowledged: " + purchase.ProductId);
+                _owner._listener.OnPurchaseCompleted(purchase);
+            }
+
+            public void OnAcknowledgeFailed(IapResult result)
+            {
+                if (!Live) return;
+                Warn("acknowledge failed code=" + result.Code + " message=" + result.Message);
+                _owner._listener.OnError(result.Code, result.Message);
+            }
+
+            public void OnManageRecurringProduct(IapResult result, PurchaseData purchase, RecurringAction action) { }
+
+            public void OnNeedUpdate() { if (Live) _owner.HandleBlocked(false); }
+
+            public void OnNeedLogin() { if (Live) _owner.HandleBlocked(true); }
+        }
+#endif
+    }
+}

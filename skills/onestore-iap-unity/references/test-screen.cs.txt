@@ -1,0 +1,205 @@
+namespace __NAMESPACE__
+{
+    using global::System.Collections.Generic;
+    using global::OneStore.Purchasing;
+    using global::UnityEngine;
+
+    /// <summary>
+    /// 원스토어 인앱결제 동작 확인용 테스트 화면입니다(IMGUI).
+    /// OneStorePurchaseManager 가 실제로 도는지 눈으로 확인하는 것이 목적입니다: 로그인, 상품 조회, 구매, 소비·승인을 직접 눌러 봅니다.
+    ///
+    /// 운영 화면이 아닙니다.
+    /// - 매니저를 autoProcessPurchases = false 로 만들어, 구매 뒤 소비·승인을 자동으로 하지 않고 목록에 남깁니다.
+    /// - 운영 코드에서는 자동 처리(기본값)를 씁니다. 구매 후 3일 안에 소비·승인하지 않으면 자동 환불됩니다.
+    /// - 상품을 실제로 지급하지 않습니다. 지급 로직은 운영 코드에 넣습니다.
+    /// - 확인이 끝나면 이 파일(과 OneStoreTestScreenBoot.cs)을 지웁니다. 띄우는 호출은 #if DEVELOPMENT_BUILD 안에 두어 릴리즈 빌드에서 열리지 않게 합니다.
+    ///
+    /// 화면 글자는 영어입니다. Unity 기본 폰트는 기기에 따라 한글이 네모로 보일 수 있어서, 확인 도구가 폰트 때문에 못 쓰이는 일을 피했습니다.
+    ///
+    /// 띄우는 법: 같은 폴더에 OneStoreTestScreenBoot.cs 를 두면 개발 빌드가 시작될 때 저절로 뜹니다. 직접 띄우려면 아무 스크립트에서 OneStoreTestScreen.Show() 를 부릅니다.
+    /// 씬을 바꾸지 않고 맨 위에 겹쳐 뜨며, 씬이 바뀌어도 남습니다.
+    /// 운영 코드의 매니저가 함께 살아 있으면, 그쪽(자동 처리 켜짐)이 구매를 먼저 소비·승인해 이 화면에서 누를 대상이 사라집니다.
+    ///
+    /// 확인 순서
+    /// 1. Login: 원스토어 로그인이 안 돼 있으면 결제가 진행되지 않습니다.
+    /// 2. Products: 비어 있으면 ProductIds 나 개발자센터의 판매 상태를 확인합니다.
+    /// 3. Buy: 테스트 ID 등록 없이 상용 환경에서 누르면 실제로 과금됩니다.
+    /// 4. Consume / Acknowledge: 소비성 상품은 소비 뒤 재구매가 열리고, 영구성 상품과 구독은 승인만 합니다.
+    /// </summary>
+    public sealed class OneStoreTestScreen : MonoBehaviour, OneStorePurchaseManager.IListener
+    {
+        private const int MaxLogLines = 40;
+
+        private sealed class PendingItem
+        {
+            public PurchaseData Purchase;
+            public ProductType Type;
+        }
+
+        private OneStorePurchaseManager _manager;
+        private readonly List<ProductDetail> _products = new List<ProductDetail>();
+        private readonly List<PendingItem> _pending = new List<PendingItem>();
+        private readonly List<string> _log = new List<string>();
+        private Vector2 _scroll;
+        private static OneStoreTestScreen _instance;
+
+        /// <summary>테스트 화면을 띄웁니다. 이미 떠 있으면 아무것도 하지 않습니다.</summary>
+        public static void Show()
+        {
+            if (_instance != null) return;
+            var go = new GameObject("OneStoreTestScreen");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<OneStoreTestScreen>();
+        }
+
+        private void Start()
+        {
+            _manager = new OneStorePurchaseManager(this, autoProcessPurchases: false);
+            if (!_manager.IsSupported)
+            {
+                Add("Android device only. Nothing happens in the editor.");
+                return;
+            }
+            _manager.Start();
+            Add("started");
+        }
+
+        private void OnDestroy()
+        {
+            _manager?.Release();
+            if (_instance == this) _instance = null;
+        }
+
+        private void Add(string line)
+        {
+            Debug.Log("[OneStoreIAP] test screen: " + line);
+            _log.Add(line);
+            if (_log.Count > MaxLogLines) _log.RemoveAt(0);
+        }
+
+        private void Query(ProductType type)
+        {
+            _manager.QueryPurchases(type, purchases =>
+            {
+                if (purchases == null)
+                {
+                    Add("query " + type + ": failed");
+                    return;
+                }
+                _pending.RemoveAll(p => p.Type == type);
+                foreach (var purchase in purchases) _pending.Add(new PendingItem { Purchase = purchase, Type = type });
+                Add("query " + type + ": " + purchases.Count);
+            });
+        }
+
+        private void OnGUI()
+        {
+            // 게임도 IMGUI 로 화면을 그리면 이 화면이 그 뒤에 가려집니다. 값이 작을수록 위에 그려지므로 가장 앞으로 둡니다.
+            GUI.depth = -1000;
+            // 화면 밀도에 맞춰 키웁니다. 그대로 두면 고해상도 기기에서 버튼이 손가락보다 작아집니다.
+            float scale = Mathf.Max(1f, Screen.dpi / 160f);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            float width = Screen.width / scale;
+            float height = Screen.height / scale;
+
+            // 불투명한 배경을 깝니다. 게임 화면이 비쳐 글자가 묻히지 않게 하고, 아래 게임 버튼이 눌리지 않게 합니다.
+            var background = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.92f);
+            GUI.DrawTexture(new Rect(0, 0, width, height), Texture2D.whiteTexture);
+            GUI.color = background;
+
+            GUILayout.BeginArea(new Rect(8, 8, width - 16, height - 16));
+            GUILayout.Label("ONE store IAP test");
+
+            // 휴대폰 폭에 다섯 개를 한 줄로 두면 오른쪽이 화면 밖으로 나가므로 두 줄로 나눕니다.
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Login", GUILayout.Height(44))) _manager.LaunchLoginFlow();
+            if (GUILayout.Button("Products", GUILayout.Height(44))) _manager.QueryProductDetails();
+            if (GUILayout.Button("Close", GUILayout.Height(44))) Destroy(gameObject);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Query INAPP", GUILayout.Height(44))) Query(ProductType.INAPP);
+            if (GUILayout.Button("Query SUBS", GUILayout.Height(44))) Query(ProductType.SUBS);
+            GUILayout.EndHorizontal();
+
+            _scroll = GUILayout.BeginScrollView(_scroll);
+
+            GUILayout.Label("Products (" + _products.Count + ")");
+            foreach (var product in _products)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(product.productId + "  " + product.type + "  " + product.price + " " + product.priceCurrencyCode);
+                if (GUILayout.Button("Buy", GUILayout.Width(90), GUILayout.Height(40)))
+                {
+                    _manager.LaunchPurchase(product.productId, ProductType.Get(product.type));
+                    Add("buy " + product.productId);
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Label("Purchases to process (" + _pending.Count + ")");
+            foreach (var item in _pending.ToArray())
+            {
+                // 이름과 버튼을 한 줄에 두면 휴대폰 폭에서 이름이 세로로 접히므로 두 줄로 나눕니다.
+                GUILayout.Label(item.Purchase.ProductId + "  " + item.Type + "  ack=" + item.Purchase.Acknowledged);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Consume", GUILayout.Width(110), GUILayout.Height(40)))
+                {
+                    _manager.Consume(item.Purchase);
+                    _pending.Remove(item);
+                }
+                if (GUILayout.Button("Acknowledge", GUILayout.Width(130), GUILayout.Height(40)))
+                {
+                    _manager.Acknowledge(item.Purchase, item.Type);
+                    _pending.Remove(item);
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Label("Log");
+            foreach (var line in _log) GUILayout.Label(line);
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+
+            // 이 화면의 버튼이 받지 않은 터치는 여기서 소비해, 뒤에 그려진 게임 IMGUI 로 넘어가지 않게 합니다.
+            if (Event.current.isMouse) Event.current.Use();
+        }
+
+        // ---------------------------------------------------------------- IListener
+
+        public void OnProductsLoaded(List<ProductDetail> products)
+        {
+            _products.Clear();
+            _products.AddRange(products);
+            Add("products: " + products.Count);
+        }
+
+        public void OnPurchaseCompleted(PurchaseData purchase) { Add("completed (consumed or acknowledged): " + purchase.ProductId); }
+
+        public void OnPurchaseCanceled() { Add("canceled"); }
+
+        public void OnError(int responseCode, string message) { Add("error " + responseCode + ": " + message); }
+
+        public void OnLoginRequired() { Add("login required: press Login"); }
+
+        public void OnUpdateRequired()
+        {
+            Add("update or install required");
+            _manager.LaunchUpdateOrInstallFlow();
+        }
+
+        public void OnPurchasesNeedProcessing(List<PurchaseData> purchases)
+        {
+            foreach (var purchase in purchases)
+            {
+                ProductType type = ProductType.INAPP;
+                foreach (var product in _products)
+                {
+                    if (product.productId == purchase.ProductId) type = ProductType.Get(product.type);
+                }
+                _pending.Add(new PendingItem { Purchase = purchase, Type = type });
+                Add("purchased: " + purchase.ProductId + " (press Consume or Acknowledge)");
+            }
+        }
+    }
+}
