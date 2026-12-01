@@ -87,7 +87,7 @@ ONEconsole에 로그인돼 있으면 AI가 내 계정과 등록된 상품을 먼
 - ONEconsole 작업이 실패하면 응답을 그대로 알려 주고 같은 요청을 자동으로 다시 보내지 않습니다.
 
 **하지 않습니다**
-- 배포 적용과 판매 시작. 검증을 통과한 뒤 ONEconsole 화면에서 직접 합니다.
+- 배포 적용과 판매 시작. 검증을 통과한 뒤 ONEconsole 화면에서 직접 합니다. "지금 배포해줘"라고 해도 플러그인 훅이 막습니다.
 - 가입, 본인 확인, 정산정보, 광고 ID, 연령등급, 결제 테스트, 판매중지. ONEconsole 화면에서 직접 하며, AI는 준비할 것과 화면 경로만 안내합니다.
 - 테스트용 설정(개발 옵션, 켜진 SDK 로그, 테스트 화면)이 남아 있는 앱의 검증 요청. 승인해도 보내지 않고 고칠 곳을 알려 줍니다.
 
@@ -136,8 +136,9 @@ ONEconsole에 로그인돼 있으면 AI가 내 계정과 등록된 상품을 먼
 | `onestore-web-sdk` 스킬 | 웹게임(HTML5) SDK 연동(결제, 광고) |
 | ONEconsole MCP `devcenter-mcp` | `https://mcp-console.onestore.net/mcp`, 원스토어 개발자 계정 로그인 |
 | 개발자 가이드 MCP `onestore-docs` | `https://onestore-dev.gitbook.io/dev/~gitbook/mcp`, 로그인 없음 |
+| 즉시 배포 차단 훅 `hooks/hooks.json` | AI가 즉시 배포(`deployment_apply`)를 부르면 막고 ONEconsole에서 직접 하도록 안내 |
 
-- 플러그인이 연결하는 서버는 위 2곳입니다. 내 컴퓨터에서 따로 실행되는 스크립트는 없습니다.
+- 플러그인이 연결하는 서버는 위 2곳입니다. 내 컴퓨터에서 실행되는 것은 즉시 배포를 막는 훅의 안내 문구 출력(`echo`) 1개뿐입니다. Codex는 처음 쓸 때 이 훅을 신뢰할지 물을 수 있습니다.
 - SDK 스킬 4종은 원본 저장소에서 가져옵니다. 수정 제안은 원본 저장소로 보내 주세요: [인앱결제 스킬](https://github.com/ONE-store/onestore_iap_skills), [웹게임 스킬](https://github.com/ONE-store/onestore_web_sdk_skills)
 - 사용법은 개발자 가이드 [AI로 출시하기](https://onestore-dev.gitbook.io/dev/ai/intro)에도 있습니다.
 

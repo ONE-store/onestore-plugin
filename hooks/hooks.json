@@ -1,0 +1,16 @@
+{
+  "description": "즉시 배포(deployment_apply) 호출을 막는다. 배포 적용과 판매 시작은 ONEconsole에서 직접 한다.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*deployment_apply.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"원스토어 플러그인은 즉시 배포(deployment_apply)를 실행하지 않습니다. 배포 적용과 판매 시작은 사용자가 ONEconsole 화면에서 직접 하도록 안내하세요. ONE store plugin never runs deployment_apply. Ask the user to apply the release and start sales in ONEconsole.\"}}'"
+          }
+        ]
+      }
+    ]
+  }
+}
