@@ -6,7 +6,7 @@ This plugin lets you launch games and apps on ONE store by talking to your AI co
 
 - **Not sure where to start:** it builds a launch checklist for your game type and how you plan to earn money.
 - **Adding an SDK:** it reads your project and integrates ONE store in-app purchases or the web game SDK.
-- **ONEconsole work:** it looks up and edits your product details, checks your app before review, and requests review, all from the chat instead of the ONEconsole screens.
+- **ONEconsole work:** it registers new apps, looks up and edits your product details, checks your app before review, and requests review, all from the chat instead of the ONEconsole screens.
 
 Supported tools: **Claude Code** and **Codex**.
 
@@ -71,6 +71,7 @@ You don't need to learn commands. Say what you want and the AI picks the right f
 | App with Google Play Billing | "This app only has Google Play Billing. Add ONE store payments. Show me the plan first." | Reads your billing code and products and proposes how to port them |
 | Unity or web game | "Add ONE store payments to this Unity game", "Add the ONE store SDK to this HTML5 game" | Integrates and checks the SDK for that engine |
 | Your products | "Show my apps on ONE store and their review status" | Looks up your products and review status in ONEconsole |
+| Register a new app | "Register a new app on ONE store" | Shows what will be registered, then creates the app in ONEconsole after you approve |
 | Edit product details | "Change the Korean description of this game" | Shows the change, then saves it to ONEconsole |
 | Before review | "Check my app before I request review" | Runs the ONEconsole pre-check and an SDK code check, and lists what blocks review |
 | Rejected | "My review was rejected. Find out why." | Looks up the reason, compares it with the guidelines, and tells you what to fix |
