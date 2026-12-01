@@ -1,5 +1,5 @@
 {
-  "description": "즉시 배포(deployment_apply) 호출을 막는다. 배포 적용과 판매 시작은 ONEconsole에서 직접 한다.",
+  "description": "배포 적용(deployment_apply) 직전에 AI 도구의 확인 창을 한 번 더 띄운다.",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"원스토어 플러그인은 즉시 배포(deployment_apply)를 실행하지 않습니다. 배포 적용과 판매 시작은 사용자가 ONEconsole 화면에서 직접 하도록 안내하세요. ONE store plugin never runs deployment_apply. Ask the user to apply the release and start sales in ONEconsole.\"}}'"
+            "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"배포 적용(deployment_apply)은 승인된 버전을 즉시 상용에 반영하며 되돌릴 수 없습니다. 대상 상품·버전을 확인한 뒤 승인해 주세요. This releases the approved version to live immediately and cannot be undone. Confirm the product and version before approving.\"}}'"
           }
         ]
       }

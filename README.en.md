@@ -83,11 +83,10 @@ Ask in Korean and it answers in Korean.
 
 **With your approval**
 - Before changing product details (basic info, listing, images), it shows the new values.
-- For price, countries, signing key, adding or deleting binaries, deleting in-app products or changing their sale status, creating a product, and requesting review, it shows the full request and acts only after you approve it in the same conversation. "Just do everything" or an approval from an earlier conversation doesn't count.
+- For price, countries, signing key, adding or deleting binaries, deleting in-app products or changing their sale status, creating a product, requesting review, and applying a release (starting sales), it shows the full request and acts only after you approve it in the same conversation. "Just do everything" or an approval from an earlier conversation doesn't count.
 - If an ONEconsole action fails, it shows you the response and doesn't retry on its own.
 
 **Never**
-- Applying a release or starting sales. You do that in ONEconsole after the review passes. Even if you ask it to "release now," the plugin hook blocks it.
 - Sign-up, identity verification, settlement info, ad IDs, age rating, payment tests, or stopping sales. You do these in ONEconsole; the AI tells you what to prepare and where to go.
 - Requesting review for an app that still has test settings (developer option, SDK logging turned on, test screen). It won't send the request even if you approve, and it shows you what to fix.
 
@@ -136,9 +135,9 @@ See [CHANGELOG.md](./CHANGELOG.md) for what changed in each version.
 | `onestore-web-sdk` skill | SDK for HTML5 web games (payments, ads) |
 | ONEconsole MCP `devcenter-mcp` | `https://mcp-console.onestore.net/mcp`, sign in with a ONE store developer account |
 | Developer guide MCP `onestore-docs` | `https://onestore-dev.gitbook.io/dev/~gitbook/mcp`, no sign-in |
-| Release block hook `hooks/hooks.json` | Blocks immediate release (`deployment_apply`) and points you to ONEconsole |
+| Release confirm hook `hooks/hooks.json` | Shows your AI tool's confirmation prompt once more right before a release (`deployment_apply`) runs |
 
-- The plugin connects only to the two servers above. The only thing that runs on your computer is the release block hook, which prints a notice (`echo`). Codex may ask you to trust this hook the first time.
+- The plugin connects only to the two servers above. The only thing that runs on your computer is the release confirm hook, which prints a notice (`echo`). Codex may ask you to trust this hook the first time.
 - The four SDK skills come from their source repositories. Please send changes there: [in-app purchase skills](https://github.com/ONE-store/onestore_iap_skills), [web game skill](https://github.com/ONE-store/onestore_web_sdk_skills)
 - See also [Launch with AI](https://onestore-dev.gitbook.io/dev/eng/ai/intro) in the developer guide.
 
