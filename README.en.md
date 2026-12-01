@@ -6,9 +6,11 @@ This plugin lets you launch games and apps on ONE store by talking to your AI co
 
 - **Not sure where to start:** it builds a launch checklist for your game type and how you plan to earn money.
 - **Adding an SDK:** it reads your project and integrates ONE store in-app purchases or the web game SDK.
-- **ONEconsole work:** it registers new apps, looks up and edits your product details, checks your app before review, and requests review, all from the chat instead of the ONEconsole screens.
+- **ONEconsole work (Beta):** it registers new apps, looks up and edits your product details, checks your app before review, and requests review, all from the chat instead of the ONEconsole screens.
 
 Supported tools: **Claude Code** and **Codex**.
+
+ONEconsole work is in beta. We're improving it based on your feedback. Send feedback via [Issues](https://github.com/ONE-store/onestore-plugin/issues) or to devhelper@onestore.net.
 
 ## What you need
 
@@ -133,7 +135,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for what changed in each version.
 | `onestore-iap-migrate` skill | Adds ONE store payments to an app that uses Google Play Billing |
 | `onestore-iap-unity` skill | In-app purchases for Unity games |
 | `onestore-web-sdk` skill | SDK for HTML5 web games (payments, ads) |
-| ONEconsole MCP `devcenter-mcp` | `https://mcp-console.onestore.net/mcp`, sign in with a ONE store developer account |
+| ONEconsole MCP `devcenter-mcp` (Beta) | `https://mcp-console.onestore.net/mcp`, sign in with a ONE store developer account |
 | Developer guide MCP `onestore-docs` | `https://onestore-dev.gitbook.io/dev/~gitbook/mcp`, no sign-in |
 | Release confirm hook `hooks/hooks.json` | Shows your AI tool's confirmation prompt once more right before a release (`deployment_apply`) runs |
 

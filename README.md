@@ -6,9 +6,11 @@
 
 - **무엇부터 할지 모를 때:** 게임 형태와 수익화 방식에 맞춰 출시 순서를 만들어 줍니다.
 - **SDK를 붙일 때:** 내 프로젝트 코드를 읽고 원스토어 인앱결제나 웹게임 SDK를 연동합니다.
-- **ONEconsole 작업:** 앱 등록, 상품 정보 조회와 수정, 검증 요청 전 점검, 검증 요청을 ONEconsole 화면에 들어가지 않고 대화로 처리합니다.
+- **ONEconsole 작업(베타):** 앱 등록, 상품 정보 조회와 수정, 검증 요청 전 점검, 검증 요청을 ONEconsole 화면에 들어가지 않고 대화로 처리합니다.
 
 지원 환경은 **Claude Code**와 **Codex**입니다.
+
+ONEconsole 작업은 베타입니다. 의견을 받아 계속 보완합니다. 의견은 [Issues](https://github.com/ONE-store/onestore-plugin/issues) 또는 devhelper@onestore.net으로 보내 주세요.
 
 ## 준비물
 
@@ -133,7 +135,7 @@ ONEconsole에 로그인돼 있으면 AI가 내 계정과 등록된 상품을 먼
 | `onestore-iap-migrate` 스킬 | 구글 플레이 결제 앱에 원스토어 결제 추가 |
 | `onestore-iap-unity` 스킬 | Unity 게임 인앱결제 연동 |
 | `onestore-web-sdk` 스킬 | 웹게임(HTML5) SDK 연동(결제, 광고) |
-| ONEconsole MCP `devcenter-mcp` | `https://mcp-console.onestore.net/mcp`, 원스토어 개발자 계정 로그인 |
+| ONEconsole MCP `devcenter-mcp` (베타) | `https://mcp-console.onestore.net/mcp`, 원스토어 개발자 계정 로그인 |
 | 개발자 가이드 MCP `onestore-docs` | `https://onestore-dev.gitbook.io/dev/~gitbook/mcp`, 로그인 없음 |
 | 배포 확인 훅 `hooks/hooks.json` | AI가 배포 적용(`deployment_apply`)을 실행하기 직전에 AI 도구의 확인 창을 한 번 더 띄움 |
 
