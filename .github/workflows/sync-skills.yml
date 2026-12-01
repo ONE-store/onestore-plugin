@@ -30,4 +30,4 @@ jobs:
           title: "SKILL 동기화"
           branch: sync/skills
           commit-message: "원본 저장소 SKILL 동기화"
-          body: "원본 SKILL 저장소의 변경을 반영합니다. 확인 후 머지하고 .claude-plugin/plugin.json과 plugin.json의 version을 올린 뒤 scripts/check.sh로 점검해 주세요."
+          body: "원본 SKILL 저장소의 변경을 반영합니다. 확인 후 머지하고 .claude-plugin/plugin.json과 plugin.json의 version을 올려 주세요."
