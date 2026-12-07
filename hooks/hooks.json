@@ -1,0 +1,16 @@
+{
+  "description": "배포 적용(deployment_apply) 직전에 AI 도구의 확인 창을 한 번 더 띄운다.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*deployment_apply.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"ask\", \"permissionDecisionReason\": \"배포 적용(deployment_apply)은 승인된 버전을 즉시 상용에 반영하며 되돌릴 수 없습니다. 대상 상품·버전을 확인한 뒤 승인해 주세요. This releases the approved version to live immediately and cannot be undone. Confirm the product and version before approving.\"}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

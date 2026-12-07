@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "devcenter-mcp": {
+      "type": "streamable-http",
+      "url": "https://mcp-console.onestore.net/mcp"
+    },
+    "onestore-docs": {
+      "type": "streamable-http",
+      "url": "https://onestore-dev.gitbook.io/dev/~gitbook/mcp"
+    }
+  }
+}
