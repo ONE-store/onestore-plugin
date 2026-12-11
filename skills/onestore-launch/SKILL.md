@@ -99,6 +99,7 @@ description: 원스토어(ONE store)에 게임·앱을 출시하려는 개발자
 - **테스트용 설정이 남아 있으면 검증 요청을 하지 않는다.** SDK 스킬의 릴리즈 전 점검에서 `onestore:dev_option`, 켜진 채 남은 SDK 로그(`Logger.setLogEnable`·`OneStoreLogger.SetLogLevel`·`setDebugLogger`), 테스트 화면(`OneStoreTestScreen`)이 확인되면 사용자가 승인해도 `verification_request`를 부르지 않는다. 판정 기준은 `references/precheck-rejection.md`에 있다.
 
 - **가입·본인 확인·정산정보·외부결제 설정·Web 실행 URL·광고 ID·연령등급·결제 테스트·판매중지는 ONEconsole 화면에서 사용자가 직접 한다.** AI는 무엇을 준비할지와 화면 경로만 안내한다.
+  - **새 상품을 `product_create`로 등록한 직후에는 이 중 그 상품에 필요한 항목을 먼저 알린다.** 연령등급·IARC(모든 상품), 외부결제 사용정보(인앱결제를 쓰면), Web 실행 URL(웹게임). 이 항목이 없으면 검증 요청 전 점검을 통과할 수 없다. 화면 작업을 하는 동안 [AI] 단계는 이어서 진행할 수 있다고 덧붙인다.
 - 한 번에 여러 상품을 바꾸지 않는다. 대상 상품 ID를 매번 밝힌다.
 - 수수료·정산 일정·서류 목록처럼 숫자나 목록은 반드시 GitBook 원문을 확인해 그대로 안내한다. 수수료는 서비스 이용료율 페이지에서 상품 유형과 판매 국가에 맞는 절만 인용하고 감면 프로그램의 적용 제외 조건까지 확인한다.
 - 원스토어 정책으로 답할 수 없는 문의는 devhelper@onestore.net을 안내한다.

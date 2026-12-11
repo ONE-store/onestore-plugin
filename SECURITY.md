@@ -7,7 +7,8 @@
 이 저장소에 들어 있는 스킬과 설정 파일이 대상입니다.
 
 - `skills/` 아래 스킬 문서와 참고 파일
-- 플러그인 매니페스트와 MCP 설정 파일(`plugin.json`, `.claude-plugin/`, `mcp.json`, `hooks/hooks.json`)
+- 플러그인 매니페스트와 MCP 설정 파일(`.claude-plugin/`, `.grok-plugin/`, `.antigravity-plugin/`, `mcp.json`, `mcp_config.json`)
+- 훅 설정과 스크립트(`hooks.json`, `hooks/`): 내 컴퓨터에서 실행되는 사용 기록 훅 `hooks/telemetry.sh` 포함
 
 ONEconsole, ONEconsole MCP 서버, 원스토어 서비스 자체는 이 저장소의 범위가 아닙니다. 같은 메일로 알려 주시면 담당 부서에 전달합니다.
 

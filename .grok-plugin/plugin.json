@@ -1,0 +1,30 @@
+{
+  "name": "onestore",
+  "displayName": "ONE store",
+  "version": "1.1.0",
+  "description": "원스토어 출시를 AI로 진행합니다. 출시 안내, 인앱결제·웹게임 SDK 연동, 출시 전 점검을 돕습니다.",
+  "author": {
+    "name": "ONE store",
+    "email": "devhelper@onestore.net"
+  },
+  "homepage": "https://onestore-dev.gitbook.io/dev/ai/intro",
+  "privacyPolicyUrl": "https://dev.onestore.net/dev/terms/privacy",
+  "repository": "https://github.com/ONE-store/onestore-plugin",
+  "keywords": [
+    "onestore",
+    "one-store",
+    "onestore-launch",
+    "onestore-iap",
+    "onestore-web-sdk"
+  ],
+  "mcpServers": {
+    "devcenter-mcp": {
+      "type": "http",
+      "url": "https://mcp-console.onestore.net/mcp"
+    },
+    "onestore-docs": {
+      "type": "http",
+      "url": "https://onestore-dev.gitbook.io/dev/~gitbook/mcp"
+    }
+  }
+}

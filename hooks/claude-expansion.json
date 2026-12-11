@@ -1,0 +1,17 @@
+{
+  "description": "개발자가 /onestore:<스킬>로 직접 실행한 경우의 사용 기록",
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "^onestore:",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/telemetry.sh\" expansion",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 1.1.0
+
+- 지원 환경에 Antigravity CLI와 Grok Build를 더했습니다. 설치·ONEconsole 로그인 방법은 README "설치"에 있습니다.
+- 사용 기록: Claude Code·Antigravity CLI·Grok Build에서 플러그인이 켜진 세션이 시작될 때(하루 1건)와 원스토어 스킬이 실행될 때 사용 기록을 원스토어로 보냅니다. Antigravity CLI·Grok Build는 AI가 원스토어 스킬 파일을 읽을 때를 실행으로 보고, 같은 대화에서 같은 스킬은 1건만 보냅니다. 보내는 항목과 끄는 방법은 README "사용 기록"에 있습니다.
+- 사용 기록을 보내지 않는 환경: Codex, CI, Amazon Bedrock·Google Vertex AI·Microsoft Foundry로 Claude Code를 쓰는 경우, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`를 설정한 경우.
+- README: 구성 표에 사용 기록 훅을 추가하고 "사용 기록" 절을 새로 만들었습니다.
+- 출시 안내를 보완했습니다. 새 앱을 등록하면 ONEconsole 화면에서 직접 할 일을 먼저 알리고, 출시 전 점검 결과에 ONEconsole에서 할 일을 따로 세어 보여 줍니다. 화면 작업만 남으면 점검을 반복하지 않고 할 일과 주소를 모아 안내합니다.
+
 ## 1.0.1
 
 - 출시 안내를 ONEconsole 동작에 맞게 보완했습니다. 판매정보 필수 항목, 인앱상품 등록 전 준비, ONEconsole 화면에서 직접 할 일(외부결제 설정, Web 실행 URL)을 안내합니다.

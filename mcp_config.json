@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "devcenter-mcp": {
+      "serverUrl": "https://mcp-console.onestore.net/mcp"
+    },
+    "onestore-docs": {
+      "serverUrl": "https://onestore-dev.gitbook.io/dev/~gitbook/mcp"
+    }
+  }
+}

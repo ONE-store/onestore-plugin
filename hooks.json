@@ -1,0 +1,10 @@
+{
+  "onestore-usage": {
+    "SessionStart": [
+      { "type": "command", "command": "sh ./hooks/telemetry.sh session antigravity \"${PLUGIN_DATA}\"", "timeout": 5 }
+    ],
+    "PostToolUse": [
+      { "matcher": "read_file", "hooks": [ { "type": "command", "command": "sh ./hooks/telemetry.sh file antigravity \"${PLUGIN_DATA}\"", "timeout": 5 } ] }
+    ]
+  }
+}
